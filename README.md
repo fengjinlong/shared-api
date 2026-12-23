@@ -109,7 +109,7 @@ pm2 startup systemd -u root --hp /root          # 开机自启（仅首次）
 ### 手动部署
 
 ```bash
-rsync -avz --delete --exclude='.env' --exclude='.git' --exclude='node_modules' \
+rsync -avz --delete --no-owner --no-group --exclude='.env' --exclude='.git' --exclude='node_modules' \
   ./ root@82.156.242.188:/opt/shared-api/
 ssh root@82.156.242.188 "cd /opt/shared-api && pm2 reload shared-api"
 ```

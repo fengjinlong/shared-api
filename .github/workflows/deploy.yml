@@ -25,7 +25,7 @@ jobs:
       - name: Sync code to server
         run: |
           SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-          rsync -avz --delete \
+          rsync -avz --delete --no-owner --no-group \
             -e "$SSH" \
             --exclude='.env' \
             --exclude='.git' \
