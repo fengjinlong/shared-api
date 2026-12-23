@@ -1,0 +1,49 @@
+name: Deploy shared-api to own server
+
+# 推送 main 自动部署；也可在 Actions 页面手动触发（workflow_dispatch）
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 拉取代码
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. 注入部署服务器 SSH 私钥（存于仓库 Secret: DEPLOY_SSH_KEY，不明文写进代码）
+      - name: Configure SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      # 3. rsync 同步代码到服务器；.env / .git / node_modules 不传输
+      #    服务器目录：/opt/shared-api；.env 为服务器本地密钥，排除后不被 --delete 清除
+      - name: Sync code to server
+        run: |
+          SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          rsync -avz --delete \
+            -e "$SSH" \
+            --exclude='.env' \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='node_modules' \
+            --exclude='*.log' \
+            ./ root@82.156.242.188:/opt/shared-api/
+
+      # 4. 重载后端进程：已存在则 reload（不停机），不存在则按 ecosystem 启动
+      - name: Reload backend service
+        run: |
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            root@82.156.242.188 \
+            "cd /opt/shared-api && (pm2 reload shared-api --update-env || pm2 start ecosystem.config.js --only shared-api) && pm2 save"
+
+      # 5. 健康检查：本机探测 3000 端口健康接口
+      - name: Health check
+        run: |
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            root@82.156.242.188 \
+            "curl -fsS http://127.0.0.1:3000/api/health"

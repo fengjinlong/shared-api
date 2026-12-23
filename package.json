@@ -5,7 +5,10 @@
   "description": "多项目共享后端（Node 零依赖）：公共内核 lib + 项目路由 routes",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "pm2:start": "pm2 start ecosystem.config.js --only shared-api",
+    "pm2:reload": "pm2 reload shared-api",
+    "pm2:logs": "pm2 logs shared-api"
   },
   "engines": {
     "node": ">=18"
