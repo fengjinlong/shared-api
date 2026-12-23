@@ -1,0 +1,13 @@
+{
+  "name": "shared-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "多项目共享后端（Node 零依赖）：公共内核 lib + 项目路由 routes",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
