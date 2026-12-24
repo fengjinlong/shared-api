@@ -109,7 +109,7 @@
         tooltip: { trigger: 'axis' },
         grid: { left: 40, right: 16, top: 16, bottom: 28 },
         xAxis: { type: 'category', data: dates },
-        yAxis: { type: 'integer' },
+        yAxis: { type: 'value', minInterval: 1 },
         series: [{ type: 'bar', data: data.series.map(x => x.total), itemStyle: { color: '#3478f6' }, barWidth: '55%' }]
       });
       chartStack.setOption({
@@ -117,7 +117,7 @@
         legend: { data: ['成功', '限流', '报错'], bottom: 0 },
         grid: { left: 40, right: 16, top: 16, bottom: 32 },
         xAxis: { type: 'category', data: dates },
-        yAxis: { type: 'integer' },
+        yAxis: { type: 'value', minInterval: 1 },
         series: [
           { name: '成功', type: 'bar', stack: 's', data: data.series.map(x => x.ok), itemStyle: { color: 'var(--ok)' } },
           { name: '限流', type: 'bar', stack: 's', data: data.series.map(x => x.rateLimited), itemStyle: { color: 'var(--limit)' } },
