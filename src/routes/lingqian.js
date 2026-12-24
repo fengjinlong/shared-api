@@ -1,12 +1,9 @@
 /**
  * 灵签项目专属路由：Prompt、签文字段结构只在这里定义。
- * 公共能力（AI 调用 / 限流 / 校验）复用 ../lib 内核。
+ * 公共能力（AI 调用 / 校验）复用 ../lib 内核。
  */
 const { callAI } = require('../lib/ai-client');
 const { requiredFields } = require('../lib/validate');
-const { createLimiter } = require('../lib/ratelimit');
-
-const limiter = createLimiter({ dailyLimit: 5, intervalMs: 10_000 });
 
 const FIELDS = ['level', 'verse', 'commentary', 'actionAdvice', 'masterName'];
 
@@ -24,14 +21,10 @@ const SYSTEM_PROMPT = [
 
 /**
  * @param {object} body  请求体 { mood?: string }
- * @param {string} ip    调用方 IP（限流维度）
  * @returns {Promise<{fortune: object, source: string}>}
  */
 async function handle(body, ip) {
   const mood = String(body.mood || '').slice(0, 60); // 后端再截一次，防超量
-  if (!limiter(`lingqian:${ip}`)) {
-    throw Object.assign(new Error('rate_limited'), { status: 429 });
-  }
 
   const raw = await callAI({
     systemPrompt: SYSTEM_PROMPT,

@@ -1,6 +1,6 @@
 # shared-api · 多项目共享后端
 
-Node 零依赖的共享后端：公共能力（环境变量、AI 调用、限流、校验）沉淀在 `lib/`，各业务项目以独立路由挂在 `routes/`，前端静态项目与后端解耦。
+Node 零依赖的共享后端：公共能力（环境变量、AI 调用、校验、可选限流）沉淀在 `lib/`，各业务项目以独立路由挂在 `routes/`，前端静态项目与后端解耦。
 
 ## 目录结构
 
@@ -42,7 +42,7 @@ npm start                # 或 node src/server.js
 - 灵签：`POST /api/lingqian/draw-fortune`
   - 请求：`{ "mood": "≤60 字心绪" }`
   - 成功：`{ "success": true, "fortune": { level, verse, commentary, actionAdvice, masterName }, "source": "zhipu-glm-flash" }`
-  - 失败/限流：`{ "success": false, "fallback": true, "error": "rate_limited" | "ai_unavailable" }`
+  - 失败兜底：`{ "success": false, "fallback": true, "error": "ai_unavailable" }`（上游模型自身限流时仍可能返回 429）
 - 访问统计：`GET /api/stats?key=口令&days=7&path=all`
   - `days`：7 / 30 / 90，默认 7；`path`：`all` 或精确接口路径
   - 成功返回按天聚合的 `series`（total/ok/rateLimited/errors）、`summary`、`topPaths`
@@ -59,7 +59,7 @@ npm start                # 或 node src/server.js
 
 ## 新增一个项目接入
 
-1. 在 `src/routes/` 新建 `xxx.js`，导出 `handle(body, ip)`；内部复用 `lib/ai-client`、`lib/ratelimit`、`lib/validate`。
+1. 在 `src/routes/` 新建 `xxx.js`，导出 `handle(body, ip)`；内部复用 `lib/ai-client`、`lib/validate`（需要时可选用 `lib/ratelimit` 做限流）。
 2. 在 `src/server.js` 的 `routes` 表注册一条：`'POST /api/xxx/action': (body, ip) => xxx.handle(body, ip)`。
 3. 前端调用 `/api/xxx/action`。
 
@@ -69,10 +69,10 @@ npm start                # 或 node src/server.js
 - 同源部署（Nginx 反代 `/api/` 到本服务）：前端用相对路径 `/api/...`。
 - 跨域/独立域名：前端把接口基址指向后端域名即可，后端已开启 CORS（`*`）。
 
-## 安全与限流
+## 安全与兜底
 
 - 密钥只存在服务端 `.env`，前端代码与网络请求中不出现 Key。
-- 限流按 `项目名:IP` 维度：单 IP 每日 5 次、间隔 ≥10 秒（在对应路由 `createLimiter` 处调整）。
+- 灵签接口当前**未做后端频次限流**；如需要可在路由里选用 `lib/ratelimit`（`createLimiter`）按 IP 加每日次数/间隔限制。注意上游模型自身仍可能返回 429（1302 速率限制）。
 - 后端对心绪再次截断至 60 字；返回 JSON 校验必填字段，非法即降级。
 
 ## 部署
