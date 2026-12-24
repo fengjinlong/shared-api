@@ -6,6 +6,7 @@
 const http = require('http');
 const env = require('./lib/env');
 const lingqian = require('./routes/lingqian');
+const stats = require('./routes/stats');
 
 const PORT = Number(env.get('PORT', 3000));
 
@@ -36,7 +37,8 @@ function readBody(req) {
 
 // 路由表：方法 + 路径 → 处理器(body, ip)
 const routes = {
-  'POST /api/lingqian/draw-fortune': (body, ip) => lingqian.handle(body, ip)
+  'POST /api/lingqian/draw-fortune': (body, ip) => lingqian.handle(body, ip),
+  'GET /api/stats': (body, ip, query) => stats.handle(query, ip)
 };
 
 const server = http.createServer(async (req, res) => {
@@ -56,13 +58,15 @@ const server = http.createServer(async (req, res) => {
   try {
     const body = await readBody(req);
     const ip = req.socket.remoteAddress || 'unknown';
-    const result = await handler(body, ip);
+    const query = Object.fromEntries(url.searchParams);
+    const result = await handler(body, ip, query);
     sendJson(res, 200, { success: true, ...result });
   } catch (e) {
-    // 限流 429；其余 AI / 解析失败 502，由前端回落本地兜底，不向用户报红
-    const code = e.status === 429 ? 429 : 502;
-    const error = e.message === 'rate_limited' ? 'rate_limited' : 'ai_unavailable';
-    sendJson(res, code, { success: false, fallback: true, error });
+    // 限流 429；鉴权/配置错误透传状态码；其余 AI / 解析失败 502，由前端回落本地兜底
+    const code = e.status || 502;
+    const known = ['rate_limited', 'unauthorized', 'stats_not_configured'];
+    const error = known.includes(e.message) ? e.message : 'ai_unavailable';
+    sendJson(res, code, { success: false, fallback: code < 500, error });
   }
 });
 

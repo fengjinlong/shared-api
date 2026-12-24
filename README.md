@@ -17,9 +17,12 @@ service/
 │   │   ├── env.js       #   环境变量读取（自动解析 .env）
 │   │   ├── ai-client.js #   OpenAI 兼容 AI 调用（智谱/火山/DeepSeek 可切换）
 │   │   ├── ratelimit.js #   按「项目 + IP」维度限流
-│   │   └── validate.js   #   必填字段校验
+│   │   ├── validate.js  #   必填字段校验
+│   │   └── log-parser.js#   Nginx 日志解析与按天聚合（访问统计）
 │   └── routes/
-│       └── lingqian.js   # 灵签项目专属：Prompt + 签文字段结构
+│       ├── lingqian.js   # 灵签项目专属：Prompt + 签文字段结构
+│       └── stats.js      # 访问统计：口令校验 + 日志聚合接口
+├── static/stats/index.html  # 统计页（ECharts 图表，Nginx 托管 /stats/）
 └── README.md
 ```
 
@@ -40,6 +43,19 @@ npm start                # 或 node src/server.js
   - 请求：`{ "mood": "≤60 字心绪" }`
   - 成功：`{ "success": true, "fortune": { level, verse, commentary, actionAdvice, masterName }, "source": "zhipu-glm-flash" }`
   - 失败/限流：`{ "success": false, "fallback": true, "error": "rate_limited" | "ai_unavailable" }`
+- 访问统计：`GET /api/stats?key=口令&days=7&path=all`
+  - `days`：7 / 30 / 90，默认 7；`path`：`all` 或精确接口路径
+  - 成功返回按天聚合的 `series`（total/ok/rateLimited/errors）、`summary`、`topPaths`
+  - 鉴权失败 401 `unauthorized`；未配置口令 503 `stats_not_configured`
+
+## 访问统计
+
+轻量访问量看板，数据源为 Nginx `access.log`，后端按天聚合、前端 ECharts 画图，不引入数据库。
+
+- 页面：`/stats/?key=口令`（口令见服务端 `.env: STATS_KEY`）
+- 统计口径：仅 `/api/` 前缀；排除 `/api/health`、OPTIONS 预检；200 记成功、429 记限流、其余记报错；本期不做 IP 去重与响应耗时。
+- 路径动态聚合：Top 接口与下拉筛选均从日志取，**后续新增 `/api/` 接口自动纳入统计，无需改统计代码**。
+- 结果在后端缓存 5 分钟，避免每次打开页面全量扫日志。
 
 ## 新增一个项目接入
 
@@ -123,6 +139,8 @@ ssh root@82.156.242.188 "cd /opt/shared-api && pm2 reload shared-api"
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `ZAI_API_KEY` | 智谱 API Key（必填） | 无 |
-| `MODEL` | 模型 ID | `glm-4.7-flash` |
+| `MODEL` | 模型 ID | `glm-4-flash` |
 | `PORT` | 服务端口 | `3000` |
 | `ZAI_BASE` | OpenAI 兼容端点 | `https://open.bigmodel.cn/api/paas/v4` |
+| `STATS_KEY` | 统计页访问口令；留空则统计接口关闭 | 无 |
+| `NGINX_ACCESS_LOG` | Nginx 访问日志路径 | `/var/log/nginx/access.log` |

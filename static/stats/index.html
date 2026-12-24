@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>访问统计 · shared-api</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f6f8; --card: #fff; --text: #1f2329; --muted: #8a9099;
+      --ok: #34a853; --limit: #f4a300; --err: #ea4335; --line: #eceef1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 16px; }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    h1 { font-size: 18px; margin-bottom: 12px; }
+    .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+    .bar button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; color: var(--text); }
+    .bar button.active { background: #1f2329; color: #fff; border-color: #1f2329; }
+    .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .card .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .card .value { font-size: 22px; font-weight: 600; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .panel h2 { font-size: 14px; margin-bottom: 10px; }
+    .chart { width: 100%; height: 280px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); font-weight: 500; }
+    .lock { max-width: 320px; margin: 12vh auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+    .lock input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; margin: 10px 0; }
+    .lock button { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #1f2329; color: #fff; font-size: 14px; cursor: pointer; }
+    .err { color: var(--err); font-size: 12px; margin-top: 8px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    @media (max-width: 640px) {
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      .chart { height: 220px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app"></div>
+
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const params = new URLSearchParams(location.search);
+    let key = params.get('key') || '';
+    let days = Number(params.get('days')) || 7;
+    if (![7, 30, 90].includes(days)) days = 7;
+
+    const app = $('#app');
+    let chartTotal, chartStack;
+
+    function renderLock(msg) {
+      app.innerHTML = `
+        <div class="lock">
+          <h1>访问统计</h1>
+          <p class="muted">请输入访问口令</p>
+          <input id="pwd" type="password" placeholder="口令" />
+          <button id="go">进入</button>
+          ${msg ? `<div class="err">${msg}</div>` : ''}
+        </div>`;
+      const submit = () => {
+        const v = $('#pwd').value.trim();
+        location.href = `?key=${encodeURIComponent(v)}&days=${days}`;
+      };
+      $('#go').onclick = submit;
+      $('#pwd').onkeydown = (e) => e.key === 'Enter' && submit();
+    }
+
+    function renderShell() {
+      app.innerHTML = `
+        <h1>访问统计 · shared-api</h1>
+        <div class="bar">
+          ${[7, 30, 90].map(d => `<button data-d="${d}" class="${d === days ? 'active' : ''}">近 ${d} 天</button>`).join('')}
+          <span class="muted" id="range"></span>
+        </div>
+        <div class="cards" id="cards"></div>
+        <div class="panel"><h2>每日调用量</h2><div id="cTotal" class="chart"></div></div>
+        <div class="panel"><h2>成功 / 限流 / 报错分布</h2><div id="cStack" class="chart"></div></div>
+        <div class="panel"><h2>Top 接口</h2><table id="top"><thead><tr><th>路径</th><th>次数</th></tr></thead><tbody></tbody></table></div>`;
+      document.querySelectorAll('.bar button').forEach(b => b.onclick = () => {
+        days = Number(b.dataset.d);
+        location.href = `?key=${encodeURIComponent(key)}&days=${days}`;
+      });
+      chartTotal = echarts.init($('#cTotal'));
+      chartStack = echarts.init($('#cStack'));
+      window.onresize = () => { chartTotal.resize(); chartStack.resize(); };
+    }
+
+    function fmt(n) { return n == null ? 0 : n; }
+
+    function renderCards(summary, range) {
+      $('#range').textContent = `${range.from} ~ ${range.to}`;
+      const items = [
+        ['今日', fmt(summary.today), 'var(--text)'],
+        ['昨日', fmt(summary.yesterday), 'var(--text)'],
+        [`近${range.days}天`, fmt(summary.lastN), 'var(--text)'],
+        ['报错', fmt(summary.errors), 'var(--err)'],
+        ['限流', fmt(summary.rateLimited), 'var(--limit)']
+      ];
+      $('#cards').innerHTML = items.map(([l, v, c]) =>
+        `<div class="card"><div class="label">${l}</div><div class="value" style="color:${c}">${v}</div></div>`).join('');
+    }
+
+    function renderCharts(data) {
+      const dates = data.series.map(x => x.date.slice(5));
+      chartTotal.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 40, right: 16, top: 16, bottom: 28 },
+        xAxis: { type: 'category', data: dates },
+        yAxis: { type: 'integer' },
+        series: [{ type: 'bar', data: data.series.map(x => x.total), itemStyle: { color: '#3478f6' }, barWidth: '55%' }]
+      });
+      chartStack.setOption({
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['成功', '限流', '报错'], bottom: 0 },
+        grid: { left: 40, right: 16, top: 16, bottom: 32 },
+        xAxis: { type: 'category', data: dates },
+        yAxis: { type: 'integer' },
+        series: [
+          { name: '成功', type: 'bar', stack: 's', data: data.series.map(x => x.ok), itemStyle: { color: 'var(--ok)' } },
+          { name: '限流', type: 'bar', stack: 's', data: data.series.map(x => x.rateLimited), itemStyle: { color: 'var(--limit)' } },
+          { name: '报错', type: 'bar', stack: 's', data: data.series.map(x => x.errors), itemStyle: { color: 'var(--err)' } }
+        ]
+      });
+      const rows = data.topPaths.length
+        ? data.topPaths.map(p => `<tr><td>${p.path}</td><td>${p.count}</td></tr>`).join('')
+        : '<tr><td colspan="2" class="muted">暂无数据</td></tr>';
+      $('#top tbody').innerHTML = rows;
+    }
+
+    async function load() {
+      if (!key) return renderLock();
+      renderShell();
+      try {
+        const resp = await fetch(`/api/stats?key=${encodeURIComponent(key)}&days=${days}`);
+        if (resp.status === 401) return renderLock('口令不正确');
+        if (resp.status === 503) { app.innerHTML = '<div class="panel">统计服务未配置口令（STATS_KEY）</div>'; return; }
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || 'load_failed');
+        renderCards(data.summary, data.range);
+        renderCharts(data);
+      } catch (e) {
+        app.innerHTML = `<div class="panel err">加载失败：${e.message}</div>`;
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
