@@ -25,11 +25,11 @@ function parseLine(line) {
   const parts = request.split(' ');
   if (parts.length < 2) return null; // 扫描器乱请求，无方法/路径
   const method = parts[0];
-  const path = parts[1];
+  const path = parts[1].split('?')[0]; // 去掉查询串，避免 /api/health?_t=xxx 绕过排除
 
   if (method === 'OPTIONS') return null;
   if (!path.startsWith('/api/')) return null;
-  if (path === '/api/health') return null;
+  if (path === '/api/health' || path === '/api/stats') return null; // 健康检查与统计自身不计入
 
   const dm = time.match(/^(\d{2})\/([A-Za-z]{3})\/(\d{4}):/);
   if (!dm || !MONTHS[dm[2]]) return null;
