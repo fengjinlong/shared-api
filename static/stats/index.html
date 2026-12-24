@@ -119,9 +119,9 @@
         xAxis: { type: 'category', data: dates },
         yAxis: { type: 'value', minInterval: 1 },
         series: [
-          { name: '成功', type: 'bar', stack: 's', data: data.series.map(x => x.ok), itemStyle: { color: 'var(--ok)' } },
-          { name: '限流', type: 'bar', stack: 's', data: data.series.map(x => x.rateLimited), itemStyle: { color: 'var(--limit)' } },
-          { name: '报错', type: 'bar', stack: 's', data: data.series.map(x => x.errors), itemStyle: { color: 'var(--err)' } }
+          { name: '成功', type: 'bar', stack: 's', data: data.series.map(x => x.ok), itemStyle: { color: '#34a853' } },
+          { name: '限流', type: 'bar', stack: 's', data: data.series.map(x => x.rateLimited), itemStyle: { color: '#f4a300' } },
+          { name: '报错', type: 'bar', stack: 's', data: data.series.map(x => x.errors), itemStyle: { color: '#ea4335' } }
         ]
       });
       const rows = data.topPaths.length
